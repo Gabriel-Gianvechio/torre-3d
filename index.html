@@ -108,6 +108,14 @@
   #info .unit span{color:var(--ink-2);font-size:11.5px}
   #info .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;color:var(--ink-2);padding:8px 2px 12px;border-top:1px solid var(--line)}
   #info .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  #b-furn{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:9px;font-size:12px;font-weight:500;color:var(--ink);transition:background .15s}
+  #b-furn:hover{background:rgba(255,255,255,.09)}
+  #b-furn span{display:flex;align-items:center;gap:8px}
+  #b-furn svg{width:16px;height:16px;color:var(--ink-2)}
+  #b-furn .sw{width:30px;height:17px;border-radius:9px;background:rgba(255,255,255,.2);position:relative;transition:background .2s;flex:none}
+  #b-furn .sw::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s}
+  #b-furn[aria-checked=true] .sw{background:var(--accent)}
+  #b-furn[aria-checked=true] .sw::after{transform:translateX(13px)}
   #info .row{display:flex;gap:6px}
   #info .row button{flex:1;border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:9px;padding:8px 6px;font-size:12px;font-weight:500;transition:background .15s}
   #info .row button:hover{background:rgba(255,255,255,.12)}
@@ -439,6 +447,9 @@
   <div class="sub" id="i-sub"></div>
   <div class="units" id="i-units"></div>
   <div class="legend" id="i-legend"></div>
+  <button id="b-furn" role="switch" aria-checked="true" style="display:none" title="Mostrar ou esconder os móveis do apartamento">
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3z"/><path d="M5 17v2M19 17v2"/></svg>Mostrar móveis</span><i class="sw"></i>
+  </button>
   <div class="row">
     <button id="b-down" title="Andar abaixo (↓)">▼ Abaixo</button>
     <button id="b-up" title="Andar acima (↑)">▲ Acima</button>
@@ -1934,9 +1945,11 @@ function buildPlan(fl) {
     if (!fb.has(k)) fb.set(k, new GeoBuilder());
     fb.get(k).box(x0, y0 + 0.006, -yy1, x1, y0 + 0.006 + h, -yy0, 1);
   }
+  const furnMeshes = [];                           // moveis que o botao "Mostrar móveis" esconde (elevador e escada ficam)
   for (const [k, b] of fb) {
     const [pk, c] = k.split('|');
-    addMesh(pk, b, new THREE.MeshStandardMaterial({ color: FURN_C[c], roughness: c === 'shower' ? 0.1 : 0.7, metalness: c === 'solar' ? 0.5 : 0 }), { cast: true });
+    const m = addMesh(pk, b, new THREE.MeshStandardMaterial({ color: FURN_C[c], roughness: c === 'shower' ? 0.1 : 0.7, metalness: c === 'solar' ? 0.5 : 0 }), { cast: true });
+    if (c !== 'elev' && c !== 'step') furnMeshes.push(m);
   }
   // rotulos (aparecem so no hover) e destaques por comodo / unidade
   const hiMat = () => new THREE.MeshBasicMaterial({ color: 0xffc670, transparent: true, opacity: 0, depthWrite: false });
@@ -1969,7 +1982,7 @@ function buildPlan(fl) {
     u.bbox = u.pieces.reduce((r, a) => [Math.min(r[0], a[0]), Math.min(r[1], a[1]), Math.max(r[2], a[2]), Math.max(r[3], a[3])], [1e9, 1e9, -1e9, -1e9]);
   }
   scene.add(group);
-  fl.plan = { group, raise, def, y0, roomAt, parts, units: [...units.values()], unitMeshes: [...units.values()].map(u => u.mesh) };
+  fl.plan = { group, raise, def, y0, roomAt, parts, furn: furnMeshes, units: [...units.values()], unitMeshes: [...units.values()].map(u => u.mesh) };
   paintPlan(fl.plan);                              // situacao de venda (so com login)
   return fl.plan;
 }
@@ -2116,8 +2129,18 @@ function finishIso() {
   }
   iso.self.labels.forEach(el => el.classList.remove('gone'));
   iso.f.clipX.constant = iso.f.clipZ.constant = 1e5;
+  const pl = iso.f.plan;
   iso = null; aptFocus = null;
+  setFurn(true, pl);
+  pl.tintOff = false; paintPlan(pl);
 }
+// moveis do andar (o botao aparece so com um apto em foco)
+function setFurn(on, p = current >= 0 ? floors[current].plan : null) {
+  if (p) p.furn.forEach(m => m.visible = on);
+  $('#b-furn').setAttribute('aria-checked', on);
+}
+// apto em foco: sem as luzes acesas do andar (fica a luz normal da cena; a noite sobra um pouco)
+const aptLightK = () => 0.35 * TS.night;
 async function focusApt(name) {
   if (state !== 'plan' || aptFocus) return;
   const f = floors[current], p = f.plan, u = p.units.find(x => x.name === name);
@@ -2136,9 +2159,12 @@ async function focusApt(name) {
   self.labels.forEach(el => { if (el.classList.contains('al')) el.classList.add('gone'); });
   const fr = planFrame(f, u.bbox, 3);
   const camA = camTo(fr.pos, fr.target, 1600);
-  moveLights(lightsFor(f, u.bbox)); dimLights(1, 0.32);
+  moveLights(lightsFor(f, u.bbox)); dimLights(1, aptLightK(), 1300);
+  setLit(f, false, 1300);
+  p.tintOff = true; fadeTint(p, false);            // cores de venda saem: o apto aparece nas cores reais
   const isoA = animate(1300, e => setIso(iso, e), easeInOut, 100).then(() => others.forEach(x => x.outer.visible = false));
   await Promise.all([camA, isoA]);
+  focusBloom = 0; applyTime(false);
   openAptUI(u);
   controls.enabled = true; controls.minDistance = 6;
   state = 'plan';
@@ -2152,9 +2178,13 @@ async function unfocusApt() {
   s.others.forEach(x => { x.outer.visible = true; x.labels.forEach(el => el.classList.remove('gone')); });
   s.self.labels.forEach(el => el.classList.remove('gone'));
   const fr = planFrame(f);
-  moveLights(lightsFor(f)); dimLights(0.32, 1);
+  moveLights(lightsFor(f)); dimLights(aptLightK(), 1);
+  setLit(f, true, 1100);
+  setFurn(true);
+  f.plan.tintOff = false; fadeTint(f.plan, true);
   await Promise.all([camTo(fr.pos, fr.target, 1400), animate(1100, e => setIso(s, 1 - e), easeInOut)]);
   finishIso();
+  focusBloom = 0.15; applyTime(false);
   openPlanUI(current);
   controls.enabled = true; controls.minDistance = 10;
   state = 'plan';
@@ -2257,6 +2287,7 @@ function updateFloorList() { document.querySelectorAll('#floors button').forEach
 function setPanelMode(apt) {
   $('#b-up').style.display = $('#b-down').style.display = apt ? 'none' : '';
   $('#b-floor').style.display = apt ? '' : 'none';
+  $('#b-furn').style.display = apt ? '' : 'none';
 }
 function openPlanUI(i) {
   const f = floors[i], def = f.plan.def;
@@ -2320,6 +2351,7 @@ $('#mini-open').onclick = () => $('#info').classList.remove('min');
 $('#mini-back').onclick = () => { if (state !== 'plan') return; if (aptFocus) unfocusApt(); else backToTower(); };
 $('#b-back').onclick = backToTower;
 $('#b-floor').onclick = unfocusApt;
+$('#b-furn').onclick = () => setFurn($('#b-furn').getAttribute('aria-checked') !== 'true');
 $('#b-up').onclick = () => { if (state === 'plan' && !aptFocus && current < 9) openFloor(current + 1); };
 $('#b-down').onclick = () => { if (state === 'plan' && !aptFocus && current > 0) openFloor(current - 1); };
 document.querySelectorAll('#time button').forEach(b => b.onclick = () => { if (b.dataset.t !== timeName) setTime(b.dataset.t); });
@@ -2698,10 +2730,19 @@ function paintPlan(p) {
       u.stMesh.renderOrder = 2; u.stMesh.position.y = -0.004;
       u.mesh.parent.add(u.stMesh);
     }
-    u.stMesh.visible = !!s;
+    u.stMesh.visible = !!s && !p.tintOff;              // tintOff: apto em foco, cores reais
+    u.stMesh.material.opacity = TINT_A;
     if (s) u.stMesh.material.color.setHex(ST_HEX[s]);
     if (u.al) { if (s) u.al.dataset.st = s; else delete u.al.dataset.st; }
   }
+}
+const TINT_A = 0.17;
+function fadeTint(p, on, dur = 900) {
+  const us = p.units.filter(u => u.stMesh && aptStatus(u.name));
+  if (!us.length) return Promise.resolve();
+  if (on) us.forEach(u => { u.stMesh.visible = true; u.stMesh.material.opacity = 0; });
+  return animate(dur, e => us.forEach(u => u.stMesh.material.opacity = TINT_A * (on ? e : 1 - e)))
+    .then(() => { if (!on && p.tintOff) us.forEach(u => u.stMesh.visible = false); });
 }
 
 function renderUnits() {
