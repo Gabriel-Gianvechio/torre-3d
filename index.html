@@ -2647,7 +2647,8 @@ async function unlockMap(viaMapa) {
       if (viaMapa) toast(DEMO ? 'Na demonstração o mapa real só abre com ?gkey= na URL.' : 'O mapa real ainda não foi configurado (documento config/mapa no Firebase).', 8000);
       return;
     }
-    if (envName !== 'real' && new URLSearchParams(location.search).get('entorno') !== 'ficticio') setEnv('real');
+    // so abre o mapa sozinho se a pessoa clicou em "Mapa real" antes de entrar
+    if (viaMapa && envName !== 'real') setEnv('real');
   } catch (e) { console.error(e); if (viaMapa) toast('Não foi possível liberar o mapa real: ' + errTxt(e), 8000); }
 }
 function askLogin(motivo) {
@@ -2985,7 +2986,8 @@ async function init() {
   setupCalib();
   setupVendas();
   if (!MAPS_KEY && !LOGIN_ON) $('#env').style.display = 'none';   // sem login nem chave: so o entorno ilustrativo
-  else if (MAPS_KEY && new URLSearchParams(location.search).get('entorno') !== 'ficticio') setEnv('real');
+  // abre sempre no ilustrativo: o mapa real (cobrado por abertura) so carrega no clique, ou com ?entorno=real
+  else if (MAPS_KEY && new URLSearchParams(location.search).get('entorno') === 'real') setEnv('real');
   else applyEnv();
   applyTime(true);
   requestAnimationFrame(frame);
