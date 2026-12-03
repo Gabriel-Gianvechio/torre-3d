@@ -447,7 +447,7 @@
   <div class="sub" id="i-sub"></div>
   <div class="units" id="i-units"></div>
   <div class="legend" id="i-legend"></div>
-  <button id="b-furn" role="switch" aria-checked="true" style="display:none" title="Mostrar ou esconder os móveis do apartamento">
+  <button id="b-furn" role="switch" aria-checked="false" style="display:none" title="Mostrar ou esconder os móveis do apartamento">
     <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3z"/><path d="M5 17v2M19 17v2"/></svg>Mostrar móveis</span><i class="sw"></i>
   </button>
   <div class="row">
@@ -1945,11 +1945,11 @@ function buildPlan(fl) {
     if (!fb.has(k)) fb.set(k, new GeoBuilder());
     fb.get(k).box(x0, y0 + 0.006, -yy1, x1, y0 + 0.006 + h, -yy0, 1);
   }
-  const furnMeshes = [];                           // moveis que o botao "Mostrar móveis" esconde (elevador e escada ficam)
+  const furnMeshes = [];                           // moveis: comecam escondidos; "Mostrar móveis" (apto em foco) liga (elevador e escada ficam sempre)
   for (const [k, b] of fb) {
     const [pk, c] = k.split('|');
     const m = addMesh(pk, b, new THREE.MeshStandardMaterial({ color: FURN_C[c], roughness: c === 'shower' ? 0.1 : 0.7, metalness: c === 'solar' ? 0.5 : 0 }), { cast: true });
-    if (c !== 'elev' && c !== 'step') furnMeshes.push(m);
+    if (c !== 'elev' && c !== 'step') { m.visible = false; furnMeshes.push(m); }
   }
   // rotulos (aparecem so no hover) e destaques por comodo / unidade
   const hiMat = () => new THREE.MeshBasicMaterial({ color: 0xffc670, transparent: true, opacity: 0, depthWrite: false });
@@ -2131,10 +2131,10 @@ function finishIso() {
   iso.f.clipX.constant = iso.f.clipZ.constant = 1e5;
   const pl = iso.f.plan;
   iso = null; aptFocus = null;
-  setFurn(true, pl);
+  setFurn(false, pl);
   pl.tintOff = false; paintPlan(pl);
 }
-// moveis do andar (o botao aparece so com um apto em foco)
+// moveis do andar: escondidos por padrao; o botao aparece so com um apto em foco
 function setFurn(on, p = current >= 0 ? floors[current].plan : null) {
   if (p) p.furn.forEach(m => m.visible = on);
   $('#b-furn').setAttribute('aria-checked', on);
@@ -2180,7 +2180,7 @@ async function unfocusApt() {
   const fr = planFrame(f);
   moveLights(lightsFor(f)); dimLights(aptLightK(), 1);
   setLit(f, true, 1100);
-  setFurn(true);
+  setFurn(false);
   f.plan.tintOff = false; fadeTint(f.plan, true);
   await Promise.all([camTo(fr.pos, fr.target, 1400), animate(1100, e => setIso(s, 1 - e), easeInOut)]);
   finishIso();
